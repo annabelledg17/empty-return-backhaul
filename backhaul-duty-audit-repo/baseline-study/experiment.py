@@ -48,18 +48,62 @@ def collection_route(jobs,order):
 def collector_tables(jobs,batch=True,max_jobs=None):
  n=len(jobs);opts={}
  if max_jobs is None:max_jobs=2 if batch else 1
- for k in range(1,max_jobs+1):
-  for subset in itertools.combinations(range(n),k):
-   routes=[r for order in itertools.permutations(subset) if (r:=collection_route(jobs,order)) is not None]
-   if routes:opts[sum(1<<j for j in subset)]=min(routes,key=lambda x:x['km'])
+ for subset,orders in candidate_subsets(jobs,max_jobs):
+  routes=[r for order in orders if (r:=collection_route(jobs,order)) is not None]
+  if routes:opts[sum(1<<j for j in subset)]=min(routes,key=lambda x:x['km'])
  assert all(1<<j in opts for j in range(n)), 'single collection infeasible'
- cost=[0.0]*(1<<n);choice=[0]*(1<<n)
+ cost=[0.0]*(1<<n);choice=[0]*(1<<n);groups=route_groups(opts)
  for mask in range(1,1<<n):
-  bit=mask & -mask
-  options=[p for p in opts if p&bit and p&mask==p]
+  options=covering_routes(mask,groups)
   pick=min(options,key=lambda m:opts[m]['km']+cost[mask^m])
   cost[mask]=opts[pick]['km']+cost[mask^pick];choice[mask]=pick
  return cost,choice,opts
+
+def candidate_subsets(jobs,max_jobs,slack=1e-6):
+ """Yield (subset, orders) for every job subset of size 1..max_jobs, in
+ itertools.combinations order, with its orders in itertools.permutations order.
+ Only orders that are certainly infeasible for a collector leaving the depot at
+ time >= 0 are left out: over payload, or a prefix that already misses a due
+ time (waiting or a later departure can only make it later). Each route
+ evaluator still checks every order it is given, so the routes kept are exactly
+ those a full k! enumeration would keep; this only skips work that returns None.
+ One depth-first walk extends shared prefixes once for all subsets."""
+ n=len(jobs);k_max=min(max_jobs,n);cap=COLLECTOR_CAP+slack
+ pos=[jobs[j]['pos'] for j in range(n)]
+ start=[minutes(dist(COLLECTOR_DEPOT,p)) for p in pos]
+ leg=[[minutes(dist(a,b)) for b in pos] for a in pos]
+ ready=[jobs[j]['ready'] for j in range(n)];due=[jobs[j]['due']+slack for j in range(n)]
+ weight=[jobs[j]['weight'] for j in range(n)]
+ found={};order=[]
+ def extend(last,mask,t,load):
+  for j in range(n):
+   if mask>>j&1:continue
+   w=load+weight[j]
+   if w>cap:continue
+   arrive=max(t+(start[j] if last<0 else leg[last][j]),ready[j])
+   if arrive>due[j]:continue
+   order.append(j);m=mask|1<<j
+   found.setdefault(m,[]).append(tuple(order))
+   if len(order)<k_max:extend(j,m,arrive+HANDLING,w)
+   order.pop()
+ extend(-1,0,0.0,0.0)
+ # DFS emits each mask's orders lexicographically = itertools.permutations order.
+ for k in range(1,k_max+1):
+  for subset in itertools.combinations(range(n),k):
+   orders=found.get(sum(1<<j for j in subset))
+   if orders:yield subset,orders
+
+def covering_routes(mask,groups):
+ """Route subsets inside `mask` that contain its lowest job, in the order they
+ appear in opts, so min() breaks ties exactly as a full scan would. A route
+ inside mask that holds mask's lowest job has that job as its own lowest, so
+ only routes grouped under that job (groups = route_groups(opts)) are tested."""
+ return [p for p in groups.get(mask&-mask,()) if p&mask==p]
+
+def route_groups(opts):
+ groups={}
+ for p in opts:groups.setdefault(p&-p,[]).append(p)
+ return groups
 
 def backhaul(t,j,max_detour):
  if not t['compatible'] or j['weight']>t['capacity']+1e-9:return None

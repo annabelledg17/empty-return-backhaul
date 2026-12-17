@@ -17,12 +17,11 @@ def prune(labels):
 def frontier(t,j,d,opts,limit=None):
  n=len(j);full=(1<<n)-1
  opt={p:prune([(r['km'],r['duty'],[r]) for r in rs]) for p,rs in opts.items()}
- coll=[None]*(1<<n);coll[0]=[(0,0,[])]
+ coll=[None]*(1<<n);coll[0]=[(0,0,[])];groups=e.route_groups(opt)
  for m in range(1,1<<n):
-  bit=m&-m;labels=[]
-  for p,rs in opt.items():
-   if not p&bit or p&m!=p:continue
-   for a,b,r in rs:
+  labels=[]
+  for p in e.covering_routes(m,groups):
+   for a,b,r in opt[p]:
     for c,v,s in coll[m^p]:labels.append((a+c,b+v,r+s))
   coll[m]=prune(labels)
  pairs=[[e.backhaul(v,z,d) for z in j] for v in t];dp={0:[(0,0,[])]}

@@ -51,4 +51,24 @@ class BoundaryTests(unittest.TestCase):
   b=copy.deepcopy(b);b['routes'].append(b['routes'][0])
   with self.assertRaises(AssertionError):x.verify([],jobs,20,b,None)
 
+ def test_pruned_route_enumeration_matches_all_permutations(self):
+  # Route enumeration skips orders that are over payload or miss a due time on
+  # some prefix. It must keep exactly the routes that trying every k! order keeps.
+  import itertools
+  for seed in [0,1,7]:
+   _,jobs,_=e.generate(seed,20,120,20)
+   brute={}
+   for k in range(1,7):
+    for sub in itertools.combinations(range(10),k):
+     rs=[r for o in itertools.permutations(sub) if (r:=x.collector(jobs,o)) is not None]
+     if rs:brute[sum(1<<j for j in sub)]=rs
+   self.assertEqual(x.all_routes(jobs,6),brute)
+   for cap in [1,3,6]:
+    want={}
+    for k in range(1,cap+1):
+     for sub in itertools.combinations(range(10),k):
+      rs=[r for o in itertools.permutations(sub) if (r:=e.collection_route(jobs,o)) is not None]
+      if rs:want[sum(1<<j for j in sub)]=min(rs,key=lambda v:v['km'])
+    self.assertEqual(e.collector_tables(jobs,max_jobs=cap)[2],want)
+
 if __name__=='__main__':unittest.main(verbosity=2)
