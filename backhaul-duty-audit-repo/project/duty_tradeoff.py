@@ -44,10 +44,9 @@ def collector(jobs,order):
 
 def all_routes(jobs,cap):
  opts={}
- for k in range(1,min(cap,len(jobs))+1):
-  for subset in itertools.combinations(range(len(jobs)),k):
-   routes=[r for order in itertools.permutations(subset) if (r:=collector(jobs,order)) is not None]
-   if routes:opts[sum(1<<j for j in subset)]=routes
+ for subset,orders in e.candidate_subsets(jobs,cap):
+  routes=[r for order in orders if (r:=collector(jobs,order)) is not None]
+  if routes:opts[sum(1<<j for j in subset)]=routes
  assert all(1<<j in opts for j in range(len(jobs)))
  return opts
 
@@ -56,10 +55,9 @@ def solve(trucks,jobs,detour,opts,weight,limit=None):
  def key(km,duty):return (duty,km) if weight is None else (km+weight*duty/60,duty,km)
  n=len(jobs);full=(1<<n)-1
  selected={m:min(rs,key=lambda r:key(r['km'],r['duty'])) for m,rs in opts.items()}
- cost=[(0,0)]*(1<<n);choice={}
+ cost=[(0,0)]*(1<<n);choice={};groups=e.route_groups(selected)
  for m in range(1,1<<n):
-  bit=m&-m
-  feasible=[p for p in selected if p&bit and p&m==p]
+  feasible=e.covering_routes(m,groups)
   p=min(feasible,key=lambda p:key(selected[p]['km']+cost[m^p][0],selected[p]['duty']+cost[m^p][1]))
   cost[m]=(selected[p]['km']+cost[m^p][0],selected[p]['duty']+cost[m^p][1]);choice[m]=p
  pairs=[[e.backhaul(t,j,detour) for j in jobs] for t in trucks]

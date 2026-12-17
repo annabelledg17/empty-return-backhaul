@@ -25,7 +25,7 @@ Then, from `project/`:
     python pareto_duty.py            # exact distance/duty frontiers
     python verify_pareto.py          # 550 independent LP checks, 60 exhaustive small checks,
                                      # 40 full-size regressions, then 40 complete frontier comparisons
-    python test_boundaries.py        # 11 deterministic contract tests
+    python test_boundaries.py        # 12 deterministic contract tests
     python audit_claims.py           # re-checks every headline number against the outputs
     python make_figure.py            # rebuilds counterexample.png from the seed-1 ledger
 
